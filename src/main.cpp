@@ -43,6 +43,9 @@ void autonomous() {
 
 void opcontrol() {
 	while (true) {
+		// ONLY FOR TESTING, up to run AUTONOMOUS
+		if (!pros::competition::is_connected() && master.get_digital_new_press(buttons::UP))  autonomous();
+
 		controllerHub();
 
 		pros::delay(20);
