@@ -11,7 +11,7 @@
 #include <cmath>
 
 #include "lemlib/api.hpp"
-#include "sensor_loc.cpp"
+#include "../Definitions/sensor_loc.cpp"
 
 /* ------------ DEFINES ------------ */
 inline std::string autonomousPath = " ";
@@ -30,7 +30,7 @@ namespace buttons {
     constexpr auto R1 = pros::E_CONTROLLER_DIGITAL_R1;
     constexpr auto R2 = pros::E_CONTROLLER_DIGITAL_R2;  
     constexpr auto L1 = pros::E_CONTROLLER_DIGITAL_L1;
-    constexpr auto L2 = pros::E_CONTROLLER_DIGITAL_R2;
+    constexpr auto L2 = pros::E_CONTROLLER_DIGITAL_L2;
 
     constexpr auto A = pros::E_CONTROLLER_DIGITAL_A;
     constexpr auto B = pros::E_CONTROLLER_DIGITAL_B;
@@ -77,7 +77,7 @@ inline lemlib::Drivetrain drivetrain(&leftDrivetrain, // Left MotorGroup
                                     &rightDrivetrain, // Right MotorGroup
                                     12.5, // TrackWidth (Distance between the left wheel and the right wheel)
                                     lemlib::Omniwheel::NEW_275, // Size of the wheel
-                                    200, // Drivetrain RPM
+                                    600, // Drivetrain RPM
                                     2 // Horizontal drift (Default = 2)
 ); 
 

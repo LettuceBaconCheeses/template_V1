@@ -117,7 +117,7 @@ public:
     }
 };
 
-std::string toLowerCase(const std::string &input)
+inline std::string toLowerCase(const std::string &input)
 {
     std::string result = input;
     std::transform(result.begin(), result.end(), result.begin(),
@@ -330,7 +330,7 @@ public:
     {
         return (currentPage.traits[1]);
     }
-    bool exit() {
+    void exit() {
         exitCode = true;
     }
 
