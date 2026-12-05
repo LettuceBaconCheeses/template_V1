@@ -193,19 +193,17 @@ if (bumper.get_value()) lift.move(0);
 
 Encoders and ultrasonics use **two** ports, and the pair must be adjacent (A and B, C and D, and so on). For light sensors and line trackers, print the value over a light and a dark surface to pick a threshold.
 
-## 9. Smart sensors (distance, optical, and more)
+## 9. Smart sensors (distance, rotation, IMU)
 
 Smart sensors use a port number (1 to 21), like motors. Check that each port is unused.
 
 ```cpp
 inline pros::Distance distance(6);
-inline pros::Optical colorSensor(12);
 ```
 
 | Sensor | Methods |
 |---|---|
 | **Distance** | `distance.get_distance()` returns millimeters (returns 9999 if nothing is detected) |
-| **Optical** | `get_hue()` (0 to 359), `get_proximity()` (0 to 255), `set_led_pwm(100)` to turn on its LED |
 | **Rotation** | `get_angle()`, `get_position()` (in centidegrees), `reset_position()` |
 | **IMU** | `get_heading()` (0 to 360), `get_rotation()` (continuous, can exceed 360) |
 
@@ -213,12 +211,9 @@ Examples:
 
 ```cpp
 if (distance.get_distance() < 100) intake.move(0);      // stop when something is within 10 cm
-
-colorSensor.set_led_pwm(100);
-bool isRed = colorSensor.get_hue() < 20 || colorSensor.get_hue() > 340;
 ```
 
-For wall-based position resets with the distance sensor, see `correct_position()` in `sensor_loc.cpp`.
+For wall-based position resets with the distance sensor, see `correct_position()` in `sensor_loc.cpp`. Optical and vision sensors are covered in the Reference section at the end.
 
 ## 10. Adding controller methods
 
@@ -267,83 +262,36 @@ Controller methods:
 
 Button and axis names are in the `buttons` namespace in `globals.hpp` (`R1`, `L2`, `A`, `UP`, `LY`, `RX`, and so on).
 
-**Check the `buttons` namespace.** In the template, `buttons::L2` is mapped to `E_CONTROLLER_DIGITAL_R2`. It should be `E_CONTROLLER_DIGITAL_L2`.
-
 ## 11. Logging
 
-The template has two logging functions in `Definitions/logging.cpp`, declared in `Headers/logging.hpp`.
+Both loggers are in `Definitions/logging.cpp` and started in `initialize()`.
 
-| Function | Where the data goes | Started in `initialize()`? |
-|---|---|---|
-| `logging()` | Terminal on your computer (USB) | Yes |
-| `fileLogging()` | SD card in the brain | No, it's empty for now |
+| Function | Where the data goes |
+|---|---|
+| `logging()` | Terminal on your computer (USB) |
+| `fileLogging()` | SD card in the brain (comment out its task if you don't use one) |
 
-### Terminal logging (`logging()`)
+### Terminal logging
 
-`logging()` runs as a background task and prints the robot's pose. **End every print with `\n`.** The template's version has no newline, so lines run together and the terminal may not show them promptly.
+**End every print with `\n`.** The template's `logging()` has no newline, so lines run together and may not show up promptly.
 
 ```cpp
-void logging() {
-    while (true) {
-        lemlib::Pose pose = chassis.getPose();
-        printf("x: %.2f, y: %.2f, theta: %.2f\n", pose.x, pose.y, pose.theta);
-        pros::delay(100);
-    }
-}
+lemlib::Pose pose = chassis.getPose();
+printf("x: %.2f, y: %.2f, theta: %.2f\n", pose.x, pose.y, pose.theta);
 ```
 
 - View it with **PROS: Open Terminal**.
 - **Plug USB straight into the brain.** Through the controller the output lags by several seconds.
-- Keep the delay at 50 to 100 ms, and keep lines short. Printing too fast backs up the output.
-- Calling `getPose()` once and printing from the saved value keeps X, Y, and theta from the same moment.
+- Keep the delay at 50 to 100 ms.
 
-You can log anything else the same way, like `distance.get_distance()` or a motor's `get_actual_velocity()`.
+### SD card logging
 
-### SD card logging (`fileLogging()`)
+`fileLogging()` writes the pose to `/usd/log.csv`. Use it when you can't stay plugged in, then open the file on a computer (Excel or Google Sheets).
 
-Use this when you can't stay plugged into USB, such as during a driver run or an auton at the field. The brain writes to a file on the SD card, and you read it on a computer afterward.
-
-```cpp
-void fileLogging() {
-    if (!pros::usd::is_installed()) return;          // no SD card, so do nothing
-
-    FILE* file = fopen("/usd/log.csv", "w");         // "w" overwrites, "a" appends
-    if (file == nullptr) return;
-
-    fprintf(file, "time_ms,x,y,theta\n");            // header row
-    int lines = 0;
-
-    while (true) {
-        lemlib::Pose pose = chassis.getPose();
-        fprintf(file, "%lu,%.2f,%.2f,%.2f\n",
-                (unsigned long)pros::millis(), pose.x, pose.y, pose.theta);
-
-        if (++lines % 10 == 0) fflush(file);         // save to the card about once per second
-        pros::delay(100);
-    }
-}
-```
-
-Start it in `initialize()` next to the terminal logger:
-
-```cpp
-pros::Task loggingTask(logging);
-pros::Task fileLoggingTask(fileLogging);
-```
-
-Things to know:
-
-- **Insert the SD card before the program starts.** Don't rely on hot-plugging it.
-- **Data is only guaranteed on the card after `fflush()` or `fclose()`.** If you pull power without flushing, you lose the recent lines. The `fflush` every 10 lines above limits the loss to about a second.
-- **`"w"` overwrites** the old file each run. Use `"a"` to append, or use a different file name per run so you don't lose earlier logs.
-- **Paths start with `/usd/`.** Keep file names short and simple.
-- **Read it** by removing the SD card and opening `log.csv` on a computer. It opens in Excel or Google Sheets, where you can graph X/Y or compare it against what the robot actually did.
-- Writing the file is slower than printing, so 100 ms or slower is a good rate.
-
-### Logging tips
-
-- Log during a tuning run, then check where the robot actually ended up. If the log says the robot reached (0, 24) but a tape measure says otherwise, the problem is odometry, not PID.
-- `pros::lcd::initialize()` and `pros::lcd::print` conflict with the touchscreen auton selector. Use the terminal or SD card for debug output instead.
+- Insert the SD card **before** the program starts.
+- Data is only saved on `fflush()`. The template flushes every 10 lines, so you lose at most about a second if power is cut.
+- `"w"` overwrites the file each run. Use `"a"` to append.
+- Change the header line from `"LOGGING"` to `"time_ms,x,y,theta"` so the columns are labeled.
 
 ---
 
@@ -358,3 +306,95 @@ EXTRA_CXXFLAGS=-Isrc
 Then include headers from any folder as `#include "Headers/globals.hpp"` (exact capitalization). Run **PROS: Clean Project** after changing the Makefile.
 
 If you see `multiple definition of ...`, something was defined in a header without `inline`. Headers should only contain declarations, `inline` objects, and `constexpr` values.
+
+---
+
+# Reference: Optical and Vision Sensors
+
+Not needed for the basic setup. Come back to this when you add one of these sensors.
+
+## Optical sensor
+
+Detects color, brightness, and nearby objects. It has its own LED, so turn it on for consistent readings.
+
+```cpp
+inline pros::Optical colorSensor(12);   // smart port
+```
+
+| Method | Returns |
+|---|---|
+| `get_hue()` | color angle, 0 to 359 (red is near 0/360, green near 120, blue near 240) |
+| `get_saturation()` | 0 to 1 (how vivid the color is) |
+| `get_brightness()` | 0 to 1 |
+| `get_proximity()` | 0 to 255 (higher means closer) |
+| `get_rgb()` | struct with `red`, `green`, `blue` |
+| `set_led_pwm(percent)` | LED brightness, 0 to 100 |
+
+Color sorting example:
+
+```cpp
+colorSensor.set_led_pwm(100);
+
+if (colorSensor.get_proximity() > 100) {            // something is in front of the sensor
+    double hue = colorSensor.get_hue();
+    bool isRed = (hue < 20 || hue > 340);
+    bool isBlue = (hue > 200 && hue < 260);
+    // react here, e.g. eject the wrong color
+}
+```
+
+Tips:
+- Print the hue for each game piece to find your own ranges. Lighting changes the numbers, so test under the lights you'll compete under.
+- Mount it 0.5 to 1 inch from where the object passes, and shield it from ambient light if you can.
+- Check `get_proximity()` first so you don't read the color of an empty background.
+
+## Vision sensor
+
+Detects objects by **color signature**. You teach it a color first, then it reports where objects of that color are in its view. (Vision sensor APIs differ between sensor versions and PROS releases, so check the PROS docs for your kernel if a method isn't recognized.)
+
+```cpp
+inline pros::Vision vision(14);   // smart port
+```
+
+**1. Create a signature.** Open the **VEX Vision Utility**, point the sensor at the object, and capture the color. The utility gives you the numbers for `signature_from_utility`:
+
+```cpp
+pros::vision_signature_s_t RED_SIG =
+    pros::Vision::signature_from_utility(1, 8973, 11143, 10058, -2119, -1053, -1586, 5.4, 0);
+vision.set_signature(1, &RED_SIG);   // slot 1
+```
+
+**2. Read objects.**
+
+```cpp
+pros::vision_object_s_t obj = vision.get_by_sig(0, 1);   // 0 = largest object, signature id 1
+
+if (obj.signature != VISION_OBJECT_ERR_SIG) {            // an object was found
+    int centerX = obj.x_middle_coord;   // horizontal position
+    int width = obj.width;              // bigger means closer
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `x_middle_coord` | horizontal center of the object (0 to 315) |
+| `y_middle_coord` | vertical center of the object (0 to 211) |
+| `width`, `height` | size in pixels |
+| `signature` | which signature matched |
+
+The sensor's view is about 316 by 212 pixels, so the middle of the view is x = 158.
+
+Aim at an object:
+
+```cpp
+pros::vision_object_s_t obj = vision.get_by_sig(0, 1);
+if (obj.signature != VISION_OBJECT_ERR_SIG) {
+    int error = obj.x_middle_coord - 158;     // positive means the object is to the right
+    chassis.arcade(0, error * 0.5);           // turn toward it (tune the 0.5)
+}
+```
+
+Tips:
+- Re-capture the signature if the lighting changes.
+- Use a smaller `range` value in `signature_from_utility` (the 5.4 above) if it picks up the wrong objects, and a larger one if it misses the right ones.
+- Check `get_by_sig` results every loop and handle the "no object found" case, or the robot will chase stale data.
