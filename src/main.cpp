@@ -13,7 +13,8 @@ void initialize() {
 	pros::lcd::initialize();
 	chassis.calibrate();
 	pros::Task loggingTask(logging);
-	
+	pros::Task fileLoggingTask(fileLogging); // Please comment if not used
+
 	// INITIALIZING UI AND AUTONOMOUS
 	pros::screen::erase();
 	pros::delay(1000);
