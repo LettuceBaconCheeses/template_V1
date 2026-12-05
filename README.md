@@ -1,6 +1,6 @@
 # PROS + LemLib Template
 
-Most configuration is in `src/Headers/globals.hpp`. Driver code goes in `src/main.cpp` and `src/Definitions/controllerHub.cpp`.
+Most configuration is in `src/Headers/globals.hpp`. Driver code goes in `src/main.cpp` and `src/Definitions/controllerHub.cpp`. Logging is in `src/Definitions/logging.cpp`.
 
 ## TL;DR
 
@@ -10,7 +10,9 @@ Most configuration is in `src/Headers/globals.hpp`. Driver code goes in `src/mai
 4. **Tracking wheels:** set the wheel size and measure the offset from the robot's center.
 5. **Test odometry** by pushing the robot by hand and watching the pose. Fix directions with a minus sign on the port.
 6. **Tune PID** (`lateralController` and `angularController`). Change one value at a time.
-7. **Add mechanisms:** define motors and ADI devices in `globals.hpp`, add controls in `controllerHub.cpp`.
+7. **Add devices:** define motors, ADI devices (pistons, bumpers), and sensors in `globals.hpp`.
+8. **Add controls:** declare in `controllerHub.hpp`, define in `controllerHub.cpp`.
+9. **Logging:** print the pose to the terminal over USB, or write it to the SD card.
 
 ---
 
@@ -97,16 +99,7 @@ The names describe what the wheel **measures**, not where it is mounted. The ver
 
 Do this before PID. Bad odometry can't be fixed by tuning.
 
-Print the pose in a task (see the `logging()` function in `main.cpp`):
-
-```cpp
-lemlib::Pose pose = chassis.getPose();
-printf("X: %.2f  Y: %.2f  Theta: %.2f\n", pose.x, pose.y, pose.theta);
-```
-
-Plug USB into the **brain** (not the controller), or the output will lag by seconds.
-
-**Push the robot by hand** (motors idle):
+Print the pose to the terminal (see Section 11) and **push the robot by hand** with the motors idle:
 
 | Push | Expected |
 |---|---|
@@ -131,36 +124,103 @@ There are two controllers: `lateralController` (driving) and `angularController`
 | Oscillates or buzzes | kP or kD is too high |
 | Always ends about 1" off | Check the small error range (the exit range) |
 
-## 7. Adding motors and ADI devices
+## 7. Adding motors
 
-Define every device in `globals.hpp` as `inline`, then use it from any file that includes `globals.hpp`.
+Define every device in `globals.hpp` as `inline`, then use it from any file that includes `globals.hpp`. Place new devices above the `chassis` object, and don't reuse a port.
 
 ```cpp
-// Motors
-inline pros::Motor intake(9, pros::v5::MotorGears::green);       // negative port = reversed
+inline pros::Motor intake(9, pros::v5::MotorGears::green);           // negative port = reversed
 inline pros::MotorGroup lift({10, -11}, pros::v5::MotorGears::red);
-
-// ADI (three-wire) devices use a letter, A to H
-inline pros::adi::DigitalOut clamp('A');          // pneumatic piston
-inline pros::adi::DigitalIn limitSwitch('B');     // limit switch
-
-// Smart sensors use a port number
-inline pros::Optical colorSensor(12);
-inline pros::Distance distanceSensor(13);
 ```
-
-Using them:
 
 ```cpp
-intake.move(127);              // -127 to 127
-intake.move(0);
-clamp.set_value(true);         // extend or retract the piston
-bool pressed = limitSwitch.get_value();
+intake.move(127);                 // -127 to 127 (percent of full power)
+intake.move_velocity(100);        // target RPM
+intake.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);   // hold position when stopped
+intake.get_actual_velocity();     // current RPM
+lift.get_position();              // encoder position in degrees
+lift.tare_position();             // reset position to 0
 ```
 
-Place new devices above the `chassis` object, and don't reuse a port that is already taken.
+## 8. ADI (three-wire) devices
 
-## 8. Adding controller methods
+ADI devices plug into the three-wire ports on the brain, which are labeled **A to H**. Define them with the letter, as a `char`.
+
+```cpp
+inline pros::adi::DigitalOut piston('A');
+inline pros::adi::DigitalIn bumper('B');
+```
+
+### Pneumatics (`DigitalOut`)
+
+```cpp
+piston.set_value(true);    // extend
+piston.set_value(false);   // retract
+```
+
+Toggle with a button (declare `bool pistonState = false;` once, outside the loop):
+
+```cpp
+if (master.get_digital_new_press(buttons::B)) {
+    pistonState = !pistonState;
+    piston.set_value(pistonState);
+}
+```
+
+The starting state is `false`. Pass a second argument for another start state: `pros::adi::DigitalOut piston('A', true);`.
+
+### Bumper and limit switches (`DigitalIn`)
+
+```cpp
+bool pressed = bumper.get_value();       // true while pressed
+bool justPressed = bumper.get_new_press();   // true once per press
+```
+
+Typical use is stopping a mechanism at its limit:
+
+```cpp
+if (bumper.get_value()) lift.move(0);
+```
+
+### Other ADI sensors
+
+| Device | Class | Useful methods |
+|---|---|---|
+| Potentiometer | `pros::adi::Potentiometer pot('C', pros::E_ADI_POT_V2);` | `get_angle()` |
+| Light sensor / line tracker | `pros::adi::AnalogIn light('D');` | `get_value()` (0 to 4095) |
+| Quadrature encoder | `pros::adi::Encoder enc('E', 'F');` | `get_value()`, `reset()` |
+| Ultrasonic | `pros::adi::Ultrasonic sonar('G', 'H');` | `get_value()` |
+
+Encoders and ultrasonics use **two** ports, and the pair must be adjacent (A and B, C and D, and so on). For light sensors and line trackers, print the value over a light and a dark surface to pick a threshold.
+
+## 9. Smart sensors (distance, optical, and more)
+
+Smart sensors use a port number (1 to 21), like motors. Check that each port is unused.
+
+```cpp
+inline pros::Distance distance(6);
+inline pros::Optical colorSensor(12);
+```
+
+| Sensor | Methods |
+|---|---|
+| **Distance** | `distance.get_distance()` returns millimeters (returns 9999 if nothing is detected) |
+| **Optical** | `get_hue()` (0 to 359), `get_proximity()` (0 to 255), `set_led_pwm(100)` to turn on its LED |
+| **Rotation** | `get_angle()`, `get_position()` (in centidegrees), `reset_position()` |
+| **IMU** | `get_heading()` (0 to 360), `get_rotation()` (continuous, can exceed 360) |
+
+Examples:
+
+```cpp
+if (distance.get_distance() < 100) intake.move(0);      // stop when something is within 10 cm
+
+colorSensor.set_led_pwm(100);
+bool isRed = colorSensor.get_hue() < 20 || colorSensor.get_hue() > 340;
+```
+
+For wall-based position resets with the distance sensor, see `correct_position()` in `sensor_loc.cpp`.
+
+## 10. Adding controller methods
 
 Put button logic in `controllerHub()`. It is called every loop from `opcontrol()`.
 
@@ -179,7 +239,7 @@ void stopIntake();
 #include "Headers/controllerHub.hpp"
 #include "Headers/globals.hpp"
 
-bool clampState = false;
+bool pistonState = false;
 
 void controllerHub() {
     if (master.get_digital(buttons::R1)) runIntake();
@@ -188,8 +248,8 @@ void controllerHub() {
 
     // Toggle once per press
     if (master.get_digital_new_press(buttons::B)) {
-        clampState = !clampState;
-        clamp.set_value(clampState);
+        pistonState = !pistonState;
+        piston.set_value(pistonState);
     }
 }
 
@@ -208,6 +268,82 @@ Controller methods:
 Button and axis names are in the `buttons` namespace in `globals.hpp` (`R1`, `L2`, `A`, `UP`, `LY`, `RX`, and so on).
 
 **Check the `buttons` namespace.** In the template, `buttons::L2` is mapped to `E_CONTROLLER_DIGITAL_R2`. It should be `E_CONTROLLER_DIGITAL_L2`.
+
+## 11. Logging
+
+The template has two logging functions in `Definitions/logging.cpp`, declared in `Headers/logging.hpp`.
+
+| Function | Where the data goes | Started in `initialize()`? |
+|---|---|---|
+| `logging()` | Terminal on your computer (USB) | Yes |
+| `fileLogging()` | SD card in the brain | No, it's empty for now |
+
+### Terminal logging (`logging()`)
+
+`logging()` runs as a background task and prints the robot's pose. **End every print with `\n`.** The template's version has no newline, so lines run together and the terminal may not show them promptly.
+
+```cpp
+void logging() {
+    while (true) {
+        lemlib::Pose pose = chassis.getPose();
+        printf("x: %.2f, y: %.2f, theta: %.2f\n", pose.x, pose.y, pose.theta);
+        pros::delay(100);
+    }
+}
+```
+
+- View it with **PROS: Open Terminal**.
+- **Plug USB straight into the brain.** Through the controller the output lags by several seconds.
+- Keep the delay at 50 to 100 ms, and keep lines short. Printing too fast backs up the output.
+- Calling `getPose()` once and printing from the saved value keeps X, Y, and theta from the same moment.
+
+You can log anything else the same way, like `distance.get_distance()` or a motor's `get_actual_velocity()`.
+
+### SD card logging (`fileLogging()`)
+
+Use this when you can't stay plugged into USB, such as during a driver run or an auton at the field. The brain writes to a file on the SD card, and you read it on a computer afterward.
+
+```cpp
+void fileLogging() {
+    if (!pros::usd::is_installed()) return;          // no SD card, so do nothing
+
+    FILE* file = fopen("/usd/log.csv", "w");         // "w" overwrites, "a" appends
+    if (file == nullptr) return;
+
+    fprintf(file, "time_ms,x,y,theta\n");            // header row
+    int lines = 0;
+
+    while (true) {
+        lemlib::Pose pose = chassis.getPose();
+        fprintf(file, "%lu,%.2f,%.2f,%.2f\n",
+                (unsigned long)pros::millis(), pose.x, pose.y, pose.theta);
+
+        if (++lines % 10 == 0) fflush(file);         // save to the card about once per second
+        pros::delay(100);
+    }
+}
+```
+
+Start it in `initialize()` next to the terminal logger:
+
+```cpp
+pros::Task loggingTask(logging);
+pros::Task fileLoggingTask(fileLogging);
+```
+
+Things to know:
+
+- **Insert the SD card before the program starts.** Don't rely on hot-plugging it.
+- **Data is only guaranteed on the card after `fflush()` or `fclose()`.** If you pull power without flushing, you lose the recent lines. The `fflush` every 10 lines above limits the loss to about a second.
+- **`"w"` overwrites** the old file each run. Use `"a"` to append, or use a different file name per run so you don't lose earlier logs.
+- **Paths start with `/usd/`.** Keep file names short and simple.
+- **Read it** by removing the SD card and opening `log.csv` on a computer. It opens in Excel or Google Sheets, where you can graph X/Y or compare it against what the robot actually did.
+- Writing the file is slower than printing, so 100 ms or slower is a good rate.
+
+### Logging tips
+
+- Log during a tuning run, then check where the robot actually ended up. If the log says the robot reached (0, 24) but a tape measure says otherwise, the problem is odometry, not PID.
+- `pros::lcd::initialize()` and `pros::lcd::print` conflict with the touchscreen auton selector. Use the terminal or SD card for debug output instead.
 
 ---
 
