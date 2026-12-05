@@ -141,81 +141,7 @@ intake.get_actual_velocity();     // current RPM
 lift.get_position();              // encoder position in degrees
 lift.tare_position();             // reset position to 0
 ```
-
-## 8. ADI (three-wire) devices
-
-ADI devices plug into the three-wire ports on the brain, which are labeled **A to H**. Define them with the letter, as a `char`.
-
-```cpp
-inline pros::adi::DigitalOut piston('A');
-inline pros::adi::DigitalIn bumper('B');
-```
-
-### Pneumatics (`DigitalOut`)
-
-```cpp
-piston.set_value(true);    // extend
-piston.set_value(false);   // retract
-```
-
-Toggle with a button (declare `bool pistonState = false;` once, outside the loop):
-
-```cpp
-if (master.get_digital_new_press(buttons::B)) {
-    pistonState = !pistonState;
-    piston.set_value(pistonState);
-}
-```
-
-The starting state is `false`. Pass a second argument for another start state: `pros::adi::DigitalOut piston('A', true);`.
-
-### Bumper and limit switches (`DigitalIn`)
-
-```cpp
-bool pressed = bumper.get_value();       // true while pressed
-bool justPressed = bumper.get_new_press();   // true once per press
-```
-
-Typical use is stopping a mechanism at its limit:
-
-```cpp
-if (bumper.get_value()) lift.move(0);
-```
-
-### Other ADI sensors
-
-| Device | Class | Useful methods |
-|---|---|---|
-| Potentiometer | `pros::adi::Potentiometer pot('C', pros::E_ADI_POT_V2);` | `get_angle()` |
-| Light sensor / line tracker | `pros::adi::AnalogIn light('D');` | `get_value()` (0 to 4095) |
-| Quadrature encoder | `pros::adi::Encoder enc('E', 'F');` | `get_value()`, `reset()` |
-| Ultrasonic | `pros::adi::Ultrasonic sonar('G', 'H');` | `get_value()` |
-
-Encoders and ultrasonics use **two** ports, and the pair must be adjacent (A and B, C and D, and so on). For light sensors and line trackers, print the value over a light and a dark surface to pick a threshold.
-
-## 9. Smart sensors (distance, rotation, IMU)
-
-Smart sensors use a port number (1 to 21), like motors. Check that each port is unused.
-
-```cpp
-inline pros::Distance distance(6);
-```
-
-| Sensor | Methods |
-|---|---|
-| **Distance** | `distance.get_distance()` returns millimeters (returns 9999 if nothing is detected) |
-| **Rotation** | `get_angle()`, `get_position()` (in centidegrees), `reset_position()` |
-| **IMU** | `get_heading()` (0 to 360), `get_rotation()` (continuous, can exceed 360) |
-
-Examples:
-
-```cpp
-if (distance.get_distance() < 100) intake.move(0);      // stop when something is within 10 cm
-```
-
-For wall-based position resets with the distance sensor, see `correct_position()` in `sensor_loc.cpp`. Optical and vision sensors are covered in the Reference section at the end.
-
-## 10. Adding controller methods
+## 8. Adding controller methods
 
 Put button logic in `controllerHub()`. It is called every loop from `opcontrol()`.
 
@@ -262,7 +188,7 @@ Controller methods:
 
 Button and axis names are in the `buttons` namespace in `globals.hpp` (`R1`, `L2`, `A`, `UP`, `LY`, `RX`, and so on).
 
-## 11. Logging
+## 9. Logging
 
 Both loggers are in `Definitions/logging.cpp` and started in `initialize()`.
 
@@ -309,7 +235,7 @@ If you see `multiple definition of ...`, something was defined in a header witho
 
 ---
 
-# Reference: Optical and Vision Sensors
+# References
 
 Not needed for the basic setup. Come back to this when you add one of these sensors.
 
@@ -398,3 +324,76 @@ Tips:
 - Re-capture the signature if the lighting changes.
 - Use a smaller `range` value in `signature_from_utility` (the 5.4 above) if it picks up the wrong objects, and a larger one if it misses the right ones.
 - Check `get_by_sig` results every loop and handle the "no object found" case, or the robot will chase stale data.
+
+## ADI (three-wire) devices
+
+ADI devices plug into the three-wire ports on the brain, which are labeled **A to H**. Define them with the letter, as a `char`.
+
+```cpp
+inline pros::adi::DigitalOut piston('A');
+inline pros::adi::DigitalIn bumper('B');
+```
+
+### Pneumatics (`DigitalOut`)
+
+```cpp
+piston.set_value(true);    // extend
+piston.set_value(false);   // retract
+```
+
+Toggle with a button (declare `bool pistonState = false;` once, outside the loop):
+
+```cpp
+if (master.get_digital_new_press(buttons::B)) {
+    pistonState = !pistonState;
+    piston.set_value(pistonState);
+}
+```
+
+The starting state is `false`. Pass a second argument for another start state: `pros::adi::DigitalOut piston('A', true);`.
+
+### Bumper and limit switches (`DigitalIn`)
+
+```cpp
+bool pressed = bumper.get_value();       // true while pressed
+bool justPressed = bumper.get_new_press();   // true once per press
+```
+
+Typical use is stopping a mechanism at its limit:
+
+```cpp
+if (bumper.get_value()) lift.move(0);
+```
+
+### Other ADI sensors
+
+| Device | Class | Useful methods |
+|---|---|---|
+| Potentiometer | `pros::adi::Potentiometer pot('C', pros::E_ADI_POT_V2);` | `get_angle()` |
+| Light sensor / line tracker | `pros::adi::AnalogIn light('D');` | `get_value()` (0 to 4095) |
+| Quadrature encoder | `pros::adi::Encoder enc('E', 'F');` | `get_value()`, `reset()` |
+| Ultrasonic | `pros::adi::Ultrasonic sonar('G', 'H');` | `get_value()` |
+
+Encoders and ultrasonics use **two** ports, and the pair must be adjacent (A and B, C and D, and so on). For light sensors and line trackers, print the value over a light and a dark surface to pick a threshold.
+
+## Smart sensors (distance, rotation, IMU)
+
+Smart sensors use a port number (1 to 21), like motors. Check that each port is unused.
+
+```cpp
+inline pros::Distance distance(6);
+```
+
+| Sensor | Methods |
+|---|---|
+| **Distance** | `distance.get_distance()` returns millimeters (returns 9999 if nothing is detected) |
+| **Rotation** | `get_angle()`, `get_position()` (in centidegrees), `reset_position()` |
+| **IMU** | `get_heading()` (0 to 360), `get_rotation()` (continuous, can exceed 360) |
+
+Examples:
+
+```cpp
+if (distance.get_distance() < 100) intake.move(0);      // stop when something is within 10 cm
+```
+
+For wall-based position resets with the distance sensor, see `correct_position()` in `sensor_loc.cpp`. Optical and vision sensors are covered in the Reference section at the end.
