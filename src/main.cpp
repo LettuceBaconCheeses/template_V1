@@ -5,22 +5,15 @@
 #include "Headers/autonPaths.hpp"
 #include "Headers/controllerHub.hpp"
 #include "Headers/AutonSelector.hpp"
+#include "Headers/logging.hpp"
 
 AutonSelector autonSelector;
-
-// Logging for the terminal
-void logging() {
-	while (true) {
-		pros::delay(50);
-	}
-}
 
 void initialize() {
 	pros::lcd::initialize();
 	chassis.calibrate();
 	pros::Task loggingTask(logging);
-
-
+	
 	// INITIALIZING UI AND AUTONOMOUS
 	pros::screen::erase();
 	pros::delay(1000);
