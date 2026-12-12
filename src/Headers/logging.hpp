@@ -4,4 +4,4 @@
 void logging();
 void fileLogging();
 
-#endif LOGGING
+#endif 
